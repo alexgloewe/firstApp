@@ -1,0 +1,6 @@
+# Vom Prüfskript erzeugte Dateien
+*
+!.gitignore
+!widget.js
+!widget.json
+!look.json
