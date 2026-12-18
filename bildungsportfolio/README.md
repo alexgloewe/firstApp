@@ -20,7 +20,7 @@ Keine Installation, kein Server. Die Daten bleiben im Browser des Geräts (local
 - **Lernberatung**: wöchentliche Gespräche (Feed Up / Feed Back / Feed Forward), Selbst- und Mentoreneinschätzung
 - **Graduierung**: Einsteiger – Kenner – Könner – Meister, Antrag, Beobachtungsphase, Entscheidung
 - **Leistungsbewertung**: Noten (1+ bis 6) und Verbalbeurteilungen je Fach und Art (Klassenarbeit, Lernerfolgskontrolle, Projektpräsentation, Portfolio-Arbeit, Mitarbeit, praktische Leistung), Übersicht je Fach mit rechnerischem Wert (Anteil Klassenarbeiten einstellbar), halbjährliche Lernentwicklungsberichte mit Arbeits- und Sozialverhalten
-- **Anwesenheit pro Tag**: Erfassung je Schultag für die ganze Lerngruppe (anwesend, verspätet mit Minuten, entschuldigt, unentschuldigt, beurlaubt), Kennzeichnung Praxislernen, Bemerkung, „Alle übrigen anwesend“; je Schüler:in Kalender, Fehlzeitenliste und Fehlquote getrennt nach Schule und Praxislernen
+- **Anwesenheit minutengenau**: Kommen und Gehen je Schultag (Uhrzeit eintragen oder „Jetzt“ stempeln), Nettoanwesenheit = Zeit im Tagesrahmen abzüglich Pausen; wer früher kommt, darf früher gehen – die App zeigt „darf gehen ab“. Fehlende Minuten werden als entschuldigt oder unentschuldigt verbucht; ganze Fehltage, Beurlaubung, Praxislernen, Bemerkung. Tagesrahmen, Pausen, Soll je Wochentag und Toleranz unter „Einstellungen“. Je Schüler:in Kalender mit Nettozeiten, Tagesprotokoll, Fehlzeit in Stunden:Minuten und Fehlquote (Schule / Praxislernen)
 - **Klassenkonferenz**: Feststellung von Vollständigkeit und Plausibilität je Jahrgangsstufe
 - **Projekte** mit Stundenmapping; Sammeleintrag für mehrere Schüler:innen
 - **Kompetenzmatrix** (Anlage 6), Import per Einfügen aus Excel/Word
@@ -30,6 +30,7 @@ Keine Installation, kein Server. Die Daten bleiben im Browser des Geräts (local
 ## Noch abzustimmen
 
 - Gliederung der Druckfassung an die Mustergliederung (Anlage 5) anpassen – Anlage 5 lag nicht vor.
+- Soll-Nettoanwesenheit je Wochentag festlegen (Vorbelegung: Mo 5:00, Di–Fr 6:00 Stunden bei 30 min Pausen, Rahmen 7.15–13.15/14.15 Uhr).
 - Gewichtung der Klassenarbeiten an das Leistungsbewertungskonzept (Anlage 3) anpassen – Anlage 3 lag nicht vor.
 - Kontingentstundentafel (Anlage 1 Sek I-V) und Niveaustufen-Abschlussbezug unter „Einstellungen“ eintragen;
   die Werte in den Beispieldaten sind Platzhalter.

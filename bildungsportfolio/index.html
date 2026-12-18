@@ -87,7 +87,7 @@ dialog h3{margin-top:0}
 .seg button[aria-pressed=true]{background:var(--h);color:#fff;border-color:var(--h)}
 .seg button.u[aria-pressed=true]{background:var(--a);border-color:var(--a)}
 .cal{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px}
-.cal span{width:44px;text-align:center;border-radius:6px;padding:3px 0;font-size:13px;line-height:1.25;background:var(--panel);border:2px solid var(--line)}
+.cal span{width:52px;text-align:center;border-radius:6px;padding:3px 0;font-size:13px;line-height:1.25;background:var(--panel);border:2px solid var(--line)}
 .cal span b{display:block;font-size:15px}
 .cal .st-a{background:var(--soft);border-color:var(--soft)}.cal .st-e{background:var(--h);color:#fff;border-color:var(--h)}
 .cal .st-u{border-color:var(--a);font-weight:700}.cal .st-v{border-color:var(--h)}
@@ -133,8 +133,13 @@ const STUFEN=[
  {n:'Meister',t:'Vorangehen',d:'Verantwortung für sich und andere übernehmen, die Schule nach außen vertreten, Vorbild sein'}];
 const TYPEN={projekt:'Projekt',praxis:'Praxisnachweis (Teil D)',digital:'Digitale Kompetenz (Teil E)',modul:'Wahlmodul',produkt:'Lernprodukt / Präsentation'};
 const GEW={hoch:3,mittel:2,gering:1};
-const AST={a:'anwesend',v:'verspätet',e:'fehlt entschuldigt',u:'fehlt unentschuldigt',b:'beurlaubt'};
-const AKZ={a:'A',v:'V',e:'E',u:'U',b:'B'};
+const AST={a:'anwesend',e:'fehlt entschuldigt',u:'fehlt unentschuldigt',b:'beurlaubt'};
+const AKZ={a:'A',e:'E',u:'U',b:'B'};
+const tMin=t=>{if(!t||!/^\d\d?:\d\d$/.test(t))return null;const[h,m]=t.split(':').map(Number);return h*60+m};
+const minT=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const hm=m=>{if(m==null)return'–';const n=m<0;m=Math.abs(Math.round(m));return(n?'−':'')+Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+const hmS=m=>m==null?'–':(m>0?'+':'')+hm(m);
+const jetzt=()=>{const d=new Date();return minT(d.getHours()*60+d.getMinutes())};
 const NART={ka:'Klassenarbeit',lek:'Lernerfolgskontrolle',praes:'Projektpräsentation',port:'Portfolio-Arbeit',muend:'Mündliche Mitarbeit',prakt:'Praktische Leistung',sonst:'Sonstige Leistung'};
 const NOTEN=['1+','1','1-','2+','2','2-','3+','3','3-','4+','4','4-','5+','5','5-','6'];
 const FAECHER=['Deutsch','Mathematik','Englisch','Biologie','Chemie','Physik','Geografie','Geschichte','Politische Bildung','WAT','Kunst','Musik','Sport','LER','Wahlpflicht'];
@@ -153,6 +158,11 @@ const pct=x=>Math.round(x*100)+' %';
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:0};
 
 /* ---------- Daten ---------- */
+function zeitDefault(){
+ // Tagesrahmen laut Konzept (Wochenrhythmisierung): Frühbeginn 7.15 Uhr, Ende Mo 13.15, Di–Fr 14.15 Uhr; Pausen 150 min/Woche
+ const t=(ende,soll)=>({beginn:'07:15',ende,pause:30,soll});
+ return {ankunft:'07:45',toleranz:0,tage:{1:t('13:15',300),2:t('14:15',360),3:t('14:15',360),4:t('14:15',360),5:t('14:15',360)}};
+}
 function defaults(){
  return {version:1,settings:{schule:'Comenius-Schule Wünsdorf',schuljahr:'2027/2028',wochen:38,
   fg:[
@@ -160,7 +170,7 @@ function defaults(){
    {id:'nw',name:'Naturwissenschaften',soll:0},{id:'gw',name:'Gesellschaftswissenschaften',soll:0},
    {id:'wat',name:'Wirtschaft-Arbeit-Technik',soll:0},{id:'km',name:'Kunst und Musik',soll:0},
    {id:'sp',name:'Sport',soll:0},{id:'ler',name:'LER / Religion',soll:0},{id:'wp',name:'Wahlpflichtbereich',soll:0}],
-  abschluss:{E:'BBR',F:'EBR',G:'FOR',H:'FOR-Q'},anteilKA:50},
+  abschluss:{E:'BBR',F:'EBR',G:'FOR',H:'FOR-Q'},anteilKA:50,zeit:zeitDefault()},
   matrix:[],projekte:[],schueler:[],anwesenheit:{}};
 }
 let db,undoStack=[];
@@ -169,7 +179,9 @@ function load(){
  db=demo();
 }
 function norm(d){
- d.anwesenheit=d.anwesenheit||{};d.settings.anteilKA=d.settings.anteilKA??50;
+ d.anwesenheit=d.anwesenheit||{};d.settings.anteilKA=d.settings.anteilKA??50;d.settings.zeit=d.settings.zeit||zeitDefault();
+ // ältere Erfassung (verspätet in Minuten) in Kommen-Zeit umrechnen
+ for(const [k,day] of Object.entries(d.anwesenheit))for(const x of Object.values(day)){if(x.s==='v'){x.s='a';x.kommen=minT(tMin(d.settings.zeit.ankunft)+num(x.min))}delete x.min}
  for(const s of d.schueler){s.noten=s.noten||[];s.leb=s.leb||[]}
  return d;
 }
@@ -247,11 +259,14 @@ function demo(){
  const L=(datum,hj,text,asv)=>({id:uid(),datum,hj,text,asv,verf:'Frau Berger'});
  a.leb=[L('2028-01-28','1. Halbjahr 2027/28','Mila hat sich schnell in die Lerngruppe eingefunden. Im Projekt Vogelhäuser hat sie die Bauplanung übernommen und ihre Ergebnisse sicher präsentiert. In Mathematik arbeitet sie den Wochenplan überwiegend vollständig ab.','Zuverlässig, hilfsbereit, hält Absprachen ein.')];
  d.schueler=[a,b,c];
- // Anwesenheit: Schultage im Januar 2028
- const muster={[a.id]:'aaaaaaavaaaaaaaaaaa',[b.id]:'aaeeaaaaauaaavaaaaa',[c.id]:'avaaaaaaaaaaeaaaava'};
+ // Anwesenheit: Schultage im Januar 2028, minutengenau
+ const muster={[a.id]:'aaaaaaaaaaaaaaaaaaa',[b.id]:'aaeeaaaaauaaaaaaaaa',[c.id]:'aaaaaaaaaaaaeaaaaaa'};
+ const ank={[a.id]:[435,437,440,436,445,438,452,436,435,441],[b.id]:[462,465,470,458,466,480,463,461,468,459],[c.id]:[448,455,447,450,462,446,449,451,447,455]};
  let i=0;for(let t=pd('2028-01-10');t<=pd('2028-02-03');t.setDate(t.getDate()+1)){const wd=t.getDay();if(!wd||wd===6)continue;
-  const k=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');d.anwesenheit[k]={};
-  for(const s of d.schueler){const st=muster[s.id][i]||'a';d.anwesenheit[k][s.id]={s:st,min:st==='v'?10:0,pxl:wd===3&&i>=10,bem:st==='u'?'Keine Rückmeldung der Eltern':''}}i++}
+  const k=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');d.anwesenheit[k]={};const z=d.settings.zeit.tage[wd];
+  for(const s of d.schueler){const st=muster[s.id][i]||'a';const r={s:st,pxl:wd===3&&i>=10,bem:st==='u'?'Keine Rückmeldung der Eltern':''};
+   if(st==='a'){const ko=ank[s.id][i%10];const ge=Math.min(tMin(z.ende),ko+z.soll+z.pause+((i*7+ko)%13)-(i===4&&s===c?25:0));r.kommen=minT(ko);r.gehen=minT(ge);if(s===b&&i===6){r.gehen=minT(ko+180);r.fz='e';r.bem='Arzttermin, Abholung durch Mutter'}}
+   d.anwesenheit[k][s.id]=r}i++}
  return d;
 }
 
@@ -283,11 +298,29 @@ function auswertung(s){
  const grad=aktStufe(s);
  return {best,cover:wt?wc/wt:0,coverN:Object.keys(best).filter(k=>db.matrix.some(m=>m.id===k)).length,fgs,hoursQ:sumSoll?sumIst/sumSoll:0,faecher,offen,letztes,grad,erwartet:schuljahrAnteil(s)};
 }
+function tagSoll(d){const z=db.settings.zeit.tage[pd(d).getDay()];return z||null}
+function tagCalc(d,x){
+ // Netto = Zeit zwischen Kommen und Gehen innerhalb des Tagesrahmens, abzüglich Pausen
+ const z=tagSoll(d);const soll=z&&x.s!=='b'?num(z.soll):0;
+ if(x.s==='e'||x.s==='u')return{soll,netto:0,fehl:soll,fz:x.s,offen:false};
+ if(x.s==='b')return{soll:0,netto:0,fehl:0,offen:false};
+ const k=tMin(x.kommen),g=tMin(x.gehen);
+ if(k==null)return{soll,netto:null,fehl:0,offen:true,ohne:true};
+ const b=Math.max(k,tMin(z?.beginn)??k);
+ const frei=z?b+soll+num(z.pause):null;// frühestes Gehen
+ if(g==null)return{soll,netto:null,fehl:0,offen:true,frei};
+ const e=Math.min(g,tMin(z?.ende)??g);
+ const brutto=Math.max(0,e-b),netto=Math.max(0,brutto-(brutto>num(z?.pause)?num(z?.pause):0));
+ const roh=Math.max(0,soll-netto),fehl=roh>num(db.settings.zeit.toleranz)?roh:0;
+ return{soll,netto,fehl,fz:fehl?(x.fz||'u'):'',offen:false,frei,saldo:netto-soll,ok:!fehl};
+}
 function anwStat(s){
- const r={tage:0,a:0,v:0,min:0,e:0,u:0,b:0,pxl:0,pxlFehl:0,schule:0,schuleFehl:0};
- for(const [d,day] of Object.entries(db.anwesenheit)){const x=day[s.id];if(!x)continue;r.tage++;r[x.s]++;if(x.s==='v')r.min+=num(x.min);
-  if(x.s==='b')continue;const f=x.s==='e'||x.s==='u';if(x.pxl){r.pxl++;if(f)r.pxlFehl++}else{r.schule++;if(f)r.schuleFehl++}}
- const basis=r.tage-r.b;r.quote=basis?(r.e+r.u)/basis:null;r.qS=r.schule?r.schuleFehl/r.schule:null;r.qP=r.pxl?r.pxlFehl/r.pxl:null;
+ const r={tage:0,a:0,e:0,u:0,b:0,soll:0,ist:0,fehlE:0,fehlU:0,ok:0,offen:0,pS:0,fS:0,pP:0,fP:0};
+ for(const [d,day] of Object.entries(db.anwesenheit)){const x=day[s.id];if(!x)continue;r.tage++;r[x.s]++;
+  const c=tagCalc(d,x);if(c.offen){r.offen++;continue}
+  r.soll+=c.soll;r.ist+=c.netto;if(c.fz==='e')r.fehlE+=c.fehl;if(c.fz==='u')r.fehlU+=c.fehl;if(x.s==='a'&&c.ok)r.ok++;
+  if(x.pxl){r.pP+=c.soll;r.fP+=c.fehl}else{r.pS+=c.soll;r.fS+=c.fehl}}
+ r.quote=r.soll?(r.fehlE+r.fehlU)/r.soll:null;r.qS=r.pS?r.fS/r.pS:null;r.qP=r.pP?r.fP/r.pP:null;
  return r;
 }
 function notenFach(s){
@@ -334,7 +367,7 @@ function vUebersicht(){
  <td>${pct(a.cover)}${meter(a.cover)}</td><td>${pct(a.hoursQ)}${meter(a.hoursQ,a.erwartet)}</td><td>${a.offen?`<span class="chip w">${a.offen}</span>`:'<span class="chip">0</span>'}</td>
  <td>${(q=>q==null?'–':q>0.05?`<span class="warn">${qTxt(q)}</span>`:qTxt(q))(anwStat(s).quote)}</td>
  <td>${a.letztes?fd(a.letztes)+(ds>7?' <span class="warn">!</span>':''):'<span class="warn">keine</span>'}</td></tr>`}).join('')}</tbody></table>
- <p class="m">Ebene 1: gewichteter Anteil der abgedeckten Einträge der Kompetenz- und Themenmatrix. Ebene 2: geleistete Stunden je Fächergruppe gegenüber dem Kontingent Jg. 7–10; die rote Marke zeigt den zeitanteilig erwarteten Stand. Fehlquote: entschuldigte und unentschuldigte Fehltage an allen erfassten Tagen, rot ab 5 %.</p>`
+ <p class="m">Ebene 1: gewichteter Anteil der abgedeckten Einträge der Kompetenz- und Themenmatrix. Ebene 2: geleistete Stunden je Fächergruppe gegenüber dem Kontingent Jg. 7–10; die rote Marke zeigt den zeitanteilig erwarteten Stand. Fehlquote: entschuldigte und unentschuldigte Fehlminuten im Verhältnis zur Soll-Nettoanwesenheit, rot ab 5 %.</p>`
  :'<div class="empty">Noch keine Schülerinnen und Schüler angelegt.</div>'}`;
 }
 
@@ -439,28 +472,31 @@ function tLeistung(s){
 function calHtml(s){
  const ds=Object.keys(db.anwesenheit).filter(d=>db.anwesenheit[d][s.id]).sort();
  const mon={};for(const d of ds)(mon[d.slice(0,7)]=mon[d.slice(0,7)]||[]).push(d);
- return Object.entries(mon).reverse().map(([m,l])=>`<h4 style="margin:10px 0 0">${pd(m+'-01').toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h4><div class="cal">${l.map(d=>{const x=db.anwesenheit[d][s.id];return`<span class="st-${x.s}" title="${fd(d)}: ${AST[x.s]}${x.pxl?', Praxislernen':''}${x.bem?' – '+esc(x.bem):''}">${pd(d).getDate()}.<b>${AKZ[x.s]}${x.pxl?'·P':''}</b></span>`}).join('')}</div>`).join('');
+ return Object.entries(mon).reverse().map(([m,l])=>`<h4 style="margin:10px 0 0">${pd(m+'-01').toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h4><div class="cal">${l.map(d=>{const x=db.anwesenheit[d][s.id],c=tagCalc(d,x);const cls=x.s!=='a'?x.s:c.fehl?(c.fz==='e'?'e':'u'):'a';return`<span class="st-${cls}" title="${fd(d)}: ${AST[x.s]}${x.kommen?' '+esc(x.kommen)+'–'+esc(x.gehen||'?'):''}${x.pxl?', Praxislernen':''}${x.bem?' – '+esc(x.bem):''}">${pd(d).getDate()}.<b>${x.s==='a'?(c.netto!=null?hm(c.netto):'?'):AKZ[x.s]}${x.pxl?'·P':''}</b></span>`}).join('')}</div>`).join('');
 }
 function tAnw(s){
  const r=anwStat(s);
  if(!r.tage)return '<div class="empty">Noch keine Anwesenheit erfasst. Die tägliche Erfassung findet sich im Menü unter „Anwesenheit“.</div>';
- const fehl=Object.entries(db.anwesenheit).filter(([,d])=>d[s.id]&&d[s.id].s!=='a').sort((a,b)=>b[0].localeCompare(a[0]));
+ const rows=Object.entries(db.anwesenheit).filter(([,d])=>d[s.id]).sort((a,b)=>b[0].localeCompare(a[0]));
  return `<div class="kpis">
-  <div class="kpi"><strong>${r.tage}</strong><span>Schultage erfasst</span></div>
-  <div class="kpi"><strong>${r.e}</strong><span>Tage entschuldigt gefehlt</span></div>
-  <div class="kpi"><strong class="${r.u?'warn':''}">${r.u}</strong><span>Tage unentschuldigt gefehlt</span></div>
-  <div class="kpi"><strong>${r.v}</strong><span>Verspätungen (${r.min} Minuten)</span></div>
+  <div class="kpi"><strong>${hm(r.ist)}</strong><span>Nettoanwesenheit von ${hm(r.soll)} Soll (${r.tage} Tage)</span></div>
+  <div class="kpi"><strong>${hm(r.fehlE)}</strong><span>Fehlzeit entschuldigt (Stunden:Minuten)</span></div>
+  <div class="kpi"><strong class="${r.fehlU?'warn':''}">${hm(r.fehlU)}</strong><span>Fehlzeit unentschuldigt</span></div>
+  <div class="kpi"><strong>${r.ok} / ${r.tage-r.b}</strong><span>Tage mit erfülltem Soll</span></div>
   <div class="kpi"><strong class="${r.quote>0.05?'warn':''}">${qTxt(r.quote)}</strong><span>Fehlquote · Schule ${qTxt(r.qS)} · Praxislernen ${qTxt(r.qP)}</span></div>
  </div>
- <p class="m">A anwesend · V verspätet · E entschuldigt · U unentschuldigt · B beurlaubt · P Praxislernen</p>
+ ${r.offen?`<p class="warn">${r.offen} Tag(e) ohne vollständige Kommen-/Gehen-Zeit.</p>`:''}
+ <p class="m">Im Kalender: Nettoanwesenheit in Stunden:Minuten · E entschuldigt · U unentschuldigt · B beurlaubt · P Praxislernen. Umrandet: Soll nicht erreicht.</p>
  ${calHtml(s)}
- ${fehl.length?`<h3>Fehlzeiten und Verspätungen</h3><table class="stack"><thead><tr><th>Datum</th><th>Status</th><th>Lernort</th><th>Bemerkung</th></tr></thead><tbody>${fehl.map(([d,x])=>`<tr><td>${WT[pd(d).getDay()].slice(0,2)}, ${fd(d)}</td><td>${AST[x[s.id].s]}${x[s.id].s==='v'?' ('+num(x[s.id].min)+' min)':''}</td><td>${x[s.id].pxl?'Praxislernen':'Schule'}</td><td>${esc(x[s.id].bem)}</td></tr>`).join('')}</tbody></table>`:''}`;
+ <h3>Tagesprotokoll</h3><table class="stack"><thead><tr><th>Datum</th><th>Status</th><th>Kommen</th><th>Gehen</th><th>Netto</th><th>Soll</th><th>Differenz</th><th>Bemerkung</th></tr></thead><tbody>
+ ${rows.map(([d,day])=>{const x=day[s.id],c=tagCalc(d,x);return`<tr><td>${WT[pd(d).getDay()].slice(0,2)}, ${fd(d)}${x.pxl?' · PXL':''}</td><td>${AST[x.s]}${c.fehl&&x.s==='a'?` <span class="${c.fz==='u'?'warn':''}">(${c.fz==='e'?'entsch.':'unentsch.'})</span>`:''}</td><td>${esc(x.kommen)||'–'}</td><td>${esc(x.gehen)||'–'}</td><td>${c.netto!=null?hm(c.netto):'–'}</td><td>${hm(c.soll)}</td><td>${c.saldo!=null?hmS(c.saldo):x.s==='e'||x.s==='u'?hmS(-c.fehl):'–'}</td><td>${esc(x.bem)}</td></tr>`}).join('')}</tbody></table>`;
 }
 function vAnw(){
- const d=ui.adate||today(),day=db.anwesenheit[d]||{};
+ const d=ui.adate||today(),day=db.anwesenheit[d]||{},z=tagSoll(d),isHeute=d===today();
  const mentoren=[...new Set(db.schueler.map(s=>s.mentor).filter(Boolean))].sort();
  const l=db.schueler.filter(s=>!ui.am||s.mentor===ui.am).sort((a,b)=>a.name.localeCompare(b.name,'de'));
- const wd=pd(d).getDay(),cnt={};for(const s of l){const x=day[s.id];const k=x?x.s:'offen';cnt[k]=(cnt[k]||0)+1}
+ const wd=pd(d).getDay();let da=0,noch=0,fehlt=0,offen=0;
+ for(const s of l){const x=day[s.id];if(!x){offen++;continue}if(x.s==='a'){da++;if(!x.gehen)noch++}else if(x.s!=='b')fehlt++}
  const letzte=Object.keys(db.anwesenheit).filter(k=>Object.keys(db.anwesenheit[k]).length).sort().pop();
  return `<h2>Anwesenheit</h2>
  <div class="row" style="align-items:flex-end">
@@ -472,17 +508,21 @@ function vAnw(){
   <span class="sp"></span>
   ${mentoren.length>1?`<label style="margin:0;max-width:240px">Lerngruppe<select id="amentor"><option value="">Alle</option>${mentoren.map(m=>`<option ${ui.am===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>`:''}
  </div>
- <p><strong>${WT[wd]}, ${fd(d)}</strong>${!wd||wd===6?' <span class="warn">Wochenende</span>':''} · ${Object.entries(AST).map(([k,v])=>cnt[k]?`${cnt[k]} ${v}`:'').filter(Boolean).join(' · ')||'noch nichts erfasst'}${cnt.offen?` · <span class="warn">${cnt.offen} offen</span>`:''}</p>
- <div class="row"><button data-act="alleDa" ${cnt.offen?'':'disabled'}>Alle übrigen anwesend</button><span class="m">Praxislernen ankreuzen, wenn der Tag an einem außerschulischen Lernort stattfindet.</span></div>
- ${l.length?`<table class="stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Status</th><th>Praxislernen</th><th>Bemerkung</th></tr></thead><tbody>
- ${l.map(s=>{const x=day[s.id]||{};return`<tr><td><strong>${nameOf(s)}</strong><br><span class="m">Jg. ${esc(s.jg)}</span></td>
- <td><div class="seg" role="group" aria-label="Status">${Object.entries(AST).map(([k,v])=>`<button type="button" class="${k}" aria-pressed="${x.s===k}" data-att="${s.id}" data-st="${k}">${v}</button>`).join('')}</div>
- ${x.s==='v'?`<label style="margin:6px 0 0;max-width:180px">Minuten zu spät<input type="number" min="0" data-min="${s.id}" value="${num(x.min)||''}"></label>`:''}</td>
- <td><label class="ck" style="margin:0"><input type="checkbox" data-pxl="${s.id}" ${x.pxl?'checked':''} ${x.s?'':'disabled'}>PXL</label></td>
- <td><input data-abem="${s.id}" value="${esc(x.bem)}" ${x.s?'':'disabled'} aria-label="Bemerkung" placeholder="z. B. Attest liegt vor"></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Keine Schülerinnen und Schüler.</div>'}`;
+ <p><strong>${WT[wd]}, ${fd(d)}</strong> · ${z?`Rahmen ${esc(z.beginn)}–${esc(z.ende)} Uhr, Soll netto ${hm(num(z.soll))} (Pausen ${num(z.pause)} min)`:'<span class="warn">kein Schultag laut Einstellungen</span>'}</p>
+ <p>${da} anwesend${noch?`, davon ${noch} noch da`:''} · ${fehlt} fehlen${offen?` · <span class="warn">${offen} nicht erfasst</span>`:''}</p>
+ <div class="row"><button data-act="alleDa" ${offen?'':'disabled'}>Alle übrigen: Kommen ${esc(db.settings.zeit.ankunft)}</button>${isHeute?'<span class="m">„Jetzt“ übernimmt die aktuelle Uhrzeit.</span>':''}</div>
+ ${l.length?`<table class="stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Status</th><th>Kommen</th><th>Gehen</th><th>Netto / Soll</th><th>PXL</th><th>Bemerkung</th></tr></thead><tbody>
+ ${l.map(s=>{const x=day[s.id]||{},c=x.s?tagCalc(d,x):{};const a=x.s==='a';return`<tr><td><strong>${nameOf(s)}</strong><br><span class="m">Jg. ${esc(s.jg)}</span></td>
+ <td><div class="seg" role="group" aria-label="Status">${Object.entries(AST).map(([k,v])=>`<button type="button" class="${k}" aria-pressed="${x.s===k}" data-att="${s.id}" data-st="${k}">${v}</button>`).join('')}</div></td>
+ <td><div class="row" style="flex-wrap:nowrap;gap:4px"><input type="time" data-tk="${s.id}" value="${esc(x.kommen)}" ${x.s&&!a?'disabled':''} aria-label="Kommen" style="width:auto">${isHeute&&!x.kommen&&(!x.s||a)?`<button type="button" class="ghost" data-jetzt="kommen" data-id="${s.id}" style="padding:6px 8px">Jetzt</button>`:''}</div></td>
+ <td><div class="row" style="flex-wrap:nowrap;gap:4px"><input type="time" data-tg="${s.id}" value="${esc(x.gehen)}" ${a?'':'disabled'} aria-label="Gehen" style="width:auto">${isHeute&&a&&x.kommen&&!x.gehen?`<button type="button" class="ghost" data-jetzt="gehen" data-id="${s.id}" style="padding:6px 8px">Jetzt</button>`:''}</div></td>
+ <td>${!x.s?'':!a?(x.s==='b'?'–':`0:00 / ${hm(c.soll)}`):c.ohne?'<span class="m">Kommen fehlt</span>':c.netto==null?(z&&c.frei>tMin(z.ende)?`<span class="warn">Soll nicht erreichbar</span><br><span class="m">bis ${esc(z.ende)} fehlen ${hm(c.frei-tMin(z.ende))}</span>`:`<span>darf gehen ab <strong>${minT(c.frei)}</strong></span>`):`<strong>${hm(c.netto)}</strong> / ${hm(c.soll)}${c.fehl?`<br><select data-fz="${s.id}" aria-label="Fehlzeit" style="min-height:36px;padding:4px;margin-top:4px"><option value="u" ${c.fz==='u'?'selected':''}>${hm(c.fehl)} unentschuldigt</option><option value="e" ${c.fz==='e'?'selected':''}>${hm(c.fehl)} entschuldigt</option></select>`:` <span class="m">${hmS(c.saldo)}</span>`}`}</td>
+ <td><label class="ck" style="margin:0"><input type="checkbox" data-pxl="${s.id}" ${x.pxl?'checked':''} ${x.s?'':'disabled'} aria-label="Praxislernen"></label></td>
+ <td><input data-abem="${s.id}" value="${esc(x.bem)}" ${x.s?'':'disabled'} aria-label="Bemerkung" placeholder="z. B. Attest liegt vor"></td></tr>`}).join('')}</tbody></table>
+ <p class="m">Nettoanwesenheit = Zeit zwischen Kommen und Gehen innerhalb des Tagesrahmens, abzüglich der Pausen. Wer früher kommt, darf entsprechend früher gehen; „darf gehen ab“ zeigt die Uhrzeit, ab der das Soll erfüllt ist. Fehlt am Ende Zeit, wird sie als entschuldigt oder unentschuldigt verbucht.</p>`:'<div class="empty">Keine Schülerinnen und Schüler.</div>'}`;
 }
 function schultag(d,dir){let t=d;do{t=addDays(t,dir)}while([0,6].includes(pd(t).getDay()));return t}
-function setAnw(sid,patch){change(null,()=>{const d=ui.adate||today();const day=db.anwesenheit[d]=db.anwesenheit[d]||{};day[sid]=Object.assign({s:'a',min:0,pxl:false,bem:''},day[sid],patch)})}
+function setAnw(sid,patch){change(null,()=>{const d=ui.adate||today();const day=db.anwesenheit[d]=db.anwesenheit[d]||{};const x=day[sid]=Object.assign({s:'a',pxl:false,bem:''},day[sid],patch);if(x.s!=='a'){delete x.kommen;delete x.gehen;delete x.fz}})}
 function tKonf(s){
  return `<div class="row"><p class="m sp">Am Ende jeder Jahrgangsstufe stellt die Klassenkonferenz Vollständigkeit und Plausibilität des Portfolios formell fest.</p><button data-act="neuK">Feststellung eintragen</button></div>
  ${s.konferenzen.length?`<table class="stack"><thead><tr><th>Jg.</th><th>Datum</th><th>Vollständig</th><th>Plausibel</th><th>Bemerkung</th><th></th></tr></thead><tbody>${s.konferenzen.map(k=>`<tr><td>${esc(k.jg)}</td><td>${fd(k.datum)}</td><td>${k.voll?'ja':'<span class="warn">nein</span>'}</td><td>${k.plaus?'ja':'<span class="warn">nein</span>'}</td><td>${esc(k.bem)}</td><td><button class="link" data-act="editK" data-id="${k.id}">Bearbeiten</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Noch keine Feststellung.</div>'}
@@ -525,6 +565,12 @@ function vEinst(){
   <p class="m">Ab welcher Niveaustufe ein Abschlussniveau erreicht ist. Vorbelegung, bitte mit dem Rahmenlehrplan Teil C und Anlage 5 abgleichen.</p>
   <div class="grid">${NIV.slice(3).map(n=>`<label>Stufe ${n}<select data-abs="${n}">${['','BBR','EBR','FOR','FOR-Q'].map(o=>`<option ${st.abschluss[n]===o?'selected':''}>${o}</option>`).join('')}</select></label>`).join('')}</div></div>
  </div>
+ <h3>Tagesrahmen und Nettoanwesenheit</h3>
+ <p class="m">Angerechnet wird die Zeit zwischen Kommen und Gehen innerhalb des Rahmens, abzüglich der Pausen. Vorbelegung nach der Wochenrhythmisierung im Konzept (Frühbeginn 7.15 Uhr, Ende montags 13.15, sonst 14.15 Uhr, Pausen 150 min pro Woche); das Soll bitte festlegen.</p>
+ <div class="grid" style="max-width:560px"><label>Standard-Ankunft für „Alle übrigen“<input type="time" data-zt="ankunft" value="${esc(st.zeit.ankunft)}"></label>
+ <label>Toleranz bis zur Fehlzeit (min)<input type="number" min="0" data-zt="toleranz" value="${esc(st.zeit.toleranz??0)}"></label></div>
+ <table class="stack"><thead><tr><th>Tag</th><th>Anrechnung ab</th><th>Ende</th><th>Pausen (min)</th><th>Soll netto (min)</th><th>Bei Kommen zum Beginn: Gehen ab</th></tr></thead><tbody>
+ ${[1,2,3,4,5].map(i=>{const z=st.zeit.tage[i];return`<tr><td>${WT[i]}</td><td><input type="time" data-zt="${i}.beginn" value="${esc(z.beginn)}"></td><td><input type="time" data-zt="${i}.ende" value="${esc(z.ende)}"></td><td><input type="number" min="0" data-zt="${i}.pause" value="${esc(z.pause)}"></td><td><input type="number" min="0" data-zt="${i}.soll" value="${esc(z.soll)}"></td><td>${tMin(z.beginn)!=null?minT(Math.min(tMin(z.beginn)+num(z.soll)+num(z.pause),tMin(z.ende)??1e9))+' Uhr':'–'}</td></tr>`}).join('')}</tbody></table>
  <h3>Kontingentstundentafel Jg. 7–10</h3>
  <p class="m">Wochenstunden je Fächergruppe über die Jahrgangsstufen 7 bis 10 laut Anlage 1 Sek I-V. ${db.demo?'<strong>Die eingetragenen Zahlen sind Beispielwerte.</strong>':''}</p>
  <table class="stack"><thead><tr><th>Fächergruppe</th><th>Wochenstunden Jg. 7–10</th><th>= Unterrichtsstunden</th></tr></thead><tbody>
@@ -567,7 +613,7 @@ function vDruck(){
  <h3>Teil G · Leistungsbewertung und Anwesenheit</h3>
  ${(nf=>nf.length?`<table><thead><tr><th>Fach</th><th>Klassenarbeiten</th><th>Übrige</th><th>Rechnerisch</th></tr></thead><tbody>${nf.map(x=>`<tr><td>${esc(x.fach)}</td><td>${dez(x.ka)}</td><td>${dez(x.so)}</td><td>${dez(x.ges)}</td></tr>`).join('')}</tbody></table>`:'<p class="m">Keine Leistungen eingetragen.</p>')(notenFach(s))}
  ${s.leb.map(x=>`<p><strong>Lernentwicklungsbericht ${esc(x.hj)}:</strong> ${esc(x.text)}${x.asv?' <em>Arbeits- und Sozialverhalten:</em> '+esc(x.asv):''}</p>`).join('')}
- ${(r=>r.tage?`<p><strong>Anwesenheit:</strong> ${r.tage} Schultage erfasst, ${r.e} Tage entschuldigt und ${r.u} Tage unentschuldigt gefehlt, ${r.v} Verspätungen; Fehlquote ${qTxt(r.quote)}.</p>`:'')(anwStat(s))}
+ ${(r=>r.tage?`<p><strong>Anwesenheit:</strong> ${r.tage} Schultage erfasst, Nettoanwesenheit ${hm(r.ist)} von ${hm(r.soll)} Stunden Soll; Fehlzeit entschuldigt ${hm(r.fehlE)}, unentschuldigt ${hm(r.fehlU)} (davon ${r.e} ganze Tage entschuldigt, ${r.u} unentschuldigt); Fehlquote ${qTxt(r.quote)}.</p>`:'')(anwStat(s))}
  <h3>Teil H · Graduierung und Feststellungen</h3>
  <p>Graduierungsstufe: <strong>${STUFEN[a.grad].n}</strong> (${STUFEN[a.grad].t}).</p>
  ${s.konferenzen.map(k=>`<p>Klassenkonferenz Jg. ${esc(k.jg)} am ${fd(k.datum)}: Vollständigkeit ${k.voll?'festgestellt':'nicht festgestellt'}, Plausibilität ${k.plaus?'festgestellt':'nicht festgestellt'}. ${esc(k.bem)}</p>`).join('')}
@@ -738,6 +784,7 @@ document.addEventListener('click',ev=>{
  const tr=ev.target.closest('[data-open]');if(tr){ui.sid=tr.dataset.open;ui.tab='eintraege';ui.filter='';if(ui.view!=='schueler')go('schueler');else render();scrollTo(0,0);return}
  const tb=ev.target.closest('[data-tab]');if(tb){ui.tab=tb.dataset.tab;render();return}
  const at=ev.target.closest('[data-att]');if(at){setAnw(at.dataset.att,{s:at.dataset.st});return}
+ const jz=ev.target.closest('[data-jetzt]');if(jz){setAnw(jz.dataset.id,{s:'a',[jz.dataset.jetzt]:jetzt()});return}
  const b=ev.target.closest('[data-act]');if(!b)return;
  const s=S(ui.sid),id=b.dataset.id,act=b.dataset.act;
  const fe=(arr)=>arr.find(x=>x.id===id);
@@ -749,7 +796,7 @@ document.addEventListener('click',ev=>{
   neuN:()=>nForm(s),editN:()=>nForm(s,fe(s.noten)),neuL:()=>lForm(s),editL:()=>lForm(s,fe(s.leb)),
   tagZur:()=>{ui.adate=schultag(ui.adate||today(),-1);render()},tagVor:()=>{ui.adate=schultag(ui.adate||today(),1);render()},
   tagHeute:()=>{ui.adate=today();render()},tagLetzt:()=>{ui.adate=Object.keys(db.anwesenheit).filter(k=>Object.keys(db.anwesenheit[k]).length).sort().pop();render()},
-  alleDa:()=>change('Alle übrigen als anwesend erfasst',()=>{const d=ui.adate||today();const day=db.anwesenheit[d]=db.anwesenheit[d]||{};for(const x of db.schueler)if((!ui.am||x.mentor===ui.am)&&!day[x.id])day[x.id]={s:'a',min:0,pxl:false,bem:''}}),
+  alleDa:()=>change('Alle übrigen als anwesend erfasst',()=>{const d=ui.adate||today();const day=db.anwesenheit[d]=db.anwesenheit[d]||{};for(const x of db.schueler)if((!ui.am||x.mentor===ui.am)&&!day[x.id])day[x.id]={s:'a',kommen:db.settings.zeit.ankunft,pxl:false,bem:''}}),
   neuP:()=>pForm(),editP:()=>pForm(fe(db.projekte)),sammel:()=>sammelForm(fe(db.projekte)),
   delP:()=>ask('Das Projekt wird gelöscht. Bereits eingetragene Lernnachweise bleiben erhalten.',()=>change('Gelöscht',()=>db.projekte=db.projekte.filter(x=>x.id!==id))),
   neuM:()=>mForm(),editM:()=>mForm(fe(db.matrix)),csv:csvForm,
@@ -771,7 +818,10 @@ document.addEventListener('change',ev=>{
  if(t.id==='adate'){if(t.value){ui.adate=t.value;render()}return}
  if(t.id==='amentor'){ui.am=t.value;render();return}
  if(t.dataset.pxl){setAnw(t.dataset.pxl,{pxl:t.checked});return}
- if(t.dataset.min){setAnw(t.dataset.min,{min:num(t.value)});return}
+ if(t.dataset.tk){setAnw(t.dataset.tk,{s:'a',kommen:t.value});return}
+ if(t.dataset.tg){setAnw(t.dataset.tg,{gehen:t.value});return}
+ if(t.dataset.fz){setAnw(t.dataset.fz,{fz:t.value});return}
+ if(t.dataset.zt){const[k,f]=t.dataset.zt.split('.');change('Gespeichert',()=>{const z=db.settings.zeit;if(k==='ankunft')z.ankunft=t.value;else if(k==='toleranz')z.toleranz=num(t.value);else z.tage[k][f]=t.type==='number'?num(t.value):t.value});return}
  if(t.dataset.abem){setAnw(t.dataset.abem,{bem:t.value.trim()});return}
  if(t.id==='imp'&&t.files[0]){importFile(t.files[0]);return}
  if(t.dataset.set){change('Gespeichert',()=>{st[t.dataset.set]=t.type==='number'?num(t.value):t.value});return}
