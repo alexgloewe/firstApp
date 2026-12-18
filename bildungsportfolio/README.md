@@ -19,15 +19,18 @@ Keine Installation, kein Server. Die Daten bleiben im Browser des Geräts (local
 - **Zielvereinbarungen** mit Überprüfungsdatum und Status
 - **Lernberatung**: wöchentliche Gespräche (Feed Up / Feed Back / Feed Forward), Selbst- und Mentoreneinschätzung
 - **Graduierung**: Einsteiger – Kenner – Könner – Meister, Antrag, Beobachtungsphase, Entscheidung
+- **Leistungsbewertung**: Noten (1+ bis 6) und Verbalbeurteilungen je Fach und Art (Klassenarbeit, Lernerfolgskontrolle, Projektpräsentation, Portfolio-Arbeit, Mitarbeit, praktische Leistung), Übersicht je Fach mit rechnerischem Wert (Anteil Klassenarbeiten einstellbar), halbjährliche Lernentwicklungsberichte mit Arbeits- und Sozialverhalten
+- **Anwesenheit pro Tag**: Erfassung je Schultag für die ganze Lerngruppe (anwesend, verspätet mit Minuten, entschuldigt, unentschuldigt, beurlaubt), Kennzeichnung Praxislernen, Bemerkung, „Alle übrigen anwesend“; je Schüler:in Kalender, Fehlzeitenliste und Fehlquote getrennt nach Schule und Praxislernen
 - **Klassenkonferenz**: Feststellung von Vollständigkeit und Plausibilität je Jahrgangsstufe
 - **Projekte** mit Stundenmapping; Sammeleintrag für mehrere Schüler:innen
 - **Kompetenzmatrix** (Anlage 6), Import per Einfügen aus Excel/Word
-- **Druckfassung** (Teile A–G) und **Zusammenfassung für den Schulwechsel** nach Fächergruppen
+- **Druckfassung** (Teile A–H) und **Zusammenfassung für den Schulwechsel** nach Fächergruppen
 - Sicherung/Wiederherstellung als JSON, Rückgängig
 
 ## Noch abzustimmen
 
 - Gliederung der Druckfassung an die Mustergliederung (Anlage 5) anpassen – Anlage 5 lag nicht vor.
+- Gewichtung der Klassenarbeiten an das Leistungsbewertungskonzept (Anlage 3) anpassen – Anlage 3 lag nicht vor.
 - Kontingentstundentafel (Anlage 1 Sek I-V) und Niveaustufen-Abschlussbezug unter „Einstellungen“ eintragen;
   die Werte in den Beispieldaten sind Platzhalter.
 - Datenschutz: Für den Echtbetrieb mit mehreren Lehrkräften wird eine zentrale, datenschutzkonforme Ablage benötigt

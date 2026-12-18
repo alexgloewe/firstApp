@@ -82,6 +82,15 @@ dialog h3{margin-top:0}
 .empty{padding:24px;text-align:center;color:var(--mut);border:2px dashed var(--line);border-radius:10px}
 .scroll{overflow-x:auto}
 .note{background:var(--soft);color:var(--ink);padding:10px 14px;border-radius:8px;font-size:14px;margin:10px 0}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{min-height:40px;padding:6px 10px;font-size:14px;background:transparent;color:var(--hk);border:2px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--h);color:#fff;border-color:var(--h)}
+.seg button.u[aria-pressed=true]{background:var(--a);border-color:var(--a)}
+.cal{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px}
+.cal span{width:44px;text-align:center;border-radius:6px;padding:3px 0;font-size:13px;line-height:1.25;background:var(--panel);border:2px solid var(--line)}
+.cal span b{display:block;font-size:15px}
+.cal .st-a{background:var(--soft);border-color:var(--soft)}.cal .st-e{background:var(--h);color:#fff;border-color:var(--h)}
+.cal .st-u{border-color:var(--a);font-weight:700}.cal .st-v{border-color:var(--h)}
 #print{display:none}
 .pv{max-width:820px;margin:auto}
 .pv header{display:flex;align-items:center;gap:16px;background:none;color:var(--ink);border-bottom:3px solid var(--h);padding-bottom:8px;margin-bottom:12px}
@@ -103,6 +112,7 @@ th{background:#235789!important;color:#fff!important;-webkit-print-color-adjust:
  <nav id="nav">
   <a href="#uebersicht">Übersicht</a>
   <a href="#schueler">Schüler:innen</a>
+  <a href="#anwesenheit">Anwesenheit</a>
   <a href="#projekte">Projekte</a>
   <a href="#matrix">Kompetenzmatrix</a>
   <a href="#einstellungen">Einstellungen &amp; Daten</a>
@@ -123,6 +133,14 @@ const STUFEN=[
  {n:'Meister',t:'Vorangehen',d:'Verantwortung für sich und andere übernehmen, die Schule nach außen vertreten, Vorbild sein'}];
 const TYPEN={projekt:'Projekt',praxis:'Praxisnachweis (Teil D)',digital:'Digitale Kompetenz (Teil E)',modul:'Wahlmodul',produkt:'Lernprodukt / Präsentation'};
 const GEW={hoch:3,mittel:2,gering:1};
+const AST={a:'anwesend',v:'verspätet',e:'fehlt entschuldigt',u:'fehlt unentschuldigt',b:'beurlaubt'};
+const AKZ={a:'A',v:'V',e:'E',u:'U',b:'B'};
+const NART={ka:'Klassenarbeit',lek:'Lernerfolgskontrolle',praes:'Projektpräsentation',port:'Portfolio-Arbeit',muend:'Mündliche Mitarbeit',prakt:'Praktische Leistung',sonst:'Sonstige Leistung'};
+const NOTEN=['1+','1','1-','2+','2','2-','3+','3','3-','4+','4','4-','5+','5','5-','6'];
+const FAECHER=['Deutsch','Mathematik','Englisch','Biologie','Chemie','Physik','Geografie','Geschichte','Politische Bildung','WAT','Kunst','Musik','Sport','LER','Wahlpflicht'];
+const WT=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const noteVal=n=>{if(!n||!/^[1-6][+-]?$/.test(n))return null;const b=+n[0];return n[1]==='+'?b-0.3:n[1]==='-'?b+0.3:b};
+const dez=x=>x==null?'–':x.toFixed(1).replace('.',',');
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -142,13 +160,18 @@ function defaults(){
    {id:'nw',name:'Naturwissenschaften',soll:0},{id:'gw',name:'Gesellschaftswissenschaften',soll:0},
    {id:'wat',name:'Wirtschaft-Arbeit-Technik',soll:0},{id:'km',name:'Kunst und Musik',soll:0},
    {id:'sp',name:'Sport',soll:0},{id:'ler',name:'LER / Religion',soll:0},{id:'wp',name:'Wahlpflichtbereich',soll:0}],
-  abschluss:{E:'BBR',F:'EBR',G:'FOR',H:'FOR-Q'}},
-  matrix:[],projekte:[],schueler:[]};
+  abschluss:{E:'BBR',F:'EBR',G:'FOR',H:'FOR-Q'},anteilKA:50},
+  matrix:[],projekte:[],schueler:[],anwesenheit:{}};
 }
 let db,undoStack=[];
 function load(){
- try{const r=localStorage.getItem(KEY);if(r){db=JSON.parse(r);return}}catch(e){}
+ try{const r=localStorage.getItem(KEY);if(r){db=norm(JSON.parse(r));return}}catch(e){}
  db=demo();
+}
+function norm(d){
+ d.anwesenheit=d.anwesenheit||{};d.settings.anteilKA=d.settings.anteilKA??50;
+ for(const s of d.schueler){s.noten=s.noten||[];s.leb=s.leb||[]}
+ return d;
 }
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
 function change(msg,fn){
@@ -163,7 +186,7 @@ function undo(){if(!undoStack.length)return;db=JSON.parse(undoStack.pop());persi
 
 /* ---------- Beispieldaten ---------- */
 function demo(){
- const d=defaults();d.demo=true;
+ const d=norm(defaults());d.demo=true;
  const soll={de:16,ma:16,fs:14,nw:14,gw:12,wat:10,km:8,sp:12,ler:4,wp:10};
  d.settings.fg.forEach(f=>f.soll=soll[f.id]);
  const M=(fach,fg,art,titel,gew,jg)=>({id:uid(),fach,fg,art,titel,gew,jg});
@@ -195,7 +218,7 @@ function demo(){
   P('Vogelhäuser für den Waldlehrpfad','2027-09-13','2027-10-15','Planung, Bau und Aufstellen von Nistkästen mit dem Revierförster; Präsentation beim Herbstfest.',{wat:24,ma:10,nw:12,de:6,km:4},['Werkstoffe','Mit Größen','Flächen','Ökosystem','Präsentieren','Gestalten']),
   P('Unser Ort – gestern und heute','2027-11-08','2027-12-17','Recherche und Ausstellung zur Ortsgeschichte, Interviews mit Zeitzeugen.',{gw:22,de:16,km:6,fs:2},['Heimatraum','Sachtexte','Berichte','Präsentieren','Mitbestimmung']),
   P('Schülerfirma Pausenkiosk','2028-01-10','2028-03-24','Einkauf, Preiskalkulation, Verkauf und Abrechnung im Pausenkiosk.',{wat:20,ma:16,de:6,fs:4},['Proportionale','Mit Größen','Berufsfelder','Alltagssituationen','Berichte'])];
- const S=(vorname,name,jg,mentor,bg,fs,ziel)=>({id:uid(),vorname,name,jg,mentor,bildungsgang:bg,foerder:fs,abschlussziel:ziel,prognose:'',eintritt:'2027-08-09',diff:{},eintraege:[],ziele:[],gespraeche:[],graduierung:[{id:uid(),stufe:0,antrag:'2027-08-09',entscheidung:'erreicht',datum:'2027-08-09',bem:'Start in Jahrgangsstufe 7'}],konferenzen:[],notizen:''});
+ const S=(vorname,name,jg,mentor,bg,fs,ziel)=>({id:uid(),vorname,name,jg,mentor,bildungsgang:bg,foerder:fs,abschlussziel:ziel,prognose:'',eintritt:'2027-08-09',diff:{},eintraege:[],ziele:[],gespraeche:[],graduierung:[{id:uid(),stufe:0,antrag:'2027-08-09',entscheidung:'erreicht',datum:'2027-08-09',bem:'Start in Jahrgangsstufe 7'}],konferenzen:[],notizen:'',noten:[],leb:[]});
  const a=S('Mila','Krüger',7,'Frau Berger','EBR/FOR','','FOR');
  const b=S('Jonas','Lehmann',7,'Frau Berger','Förderschwerpunkt „Lernen“','Lernen','Der BBR entsprechender Abschluss');
  const c=S('Emir','Yıldız',7,'Herr Schulz','EBR/FOR','','EBR');
@@ -217,7 +240,18 @@ function demo(){
  b.gespraeche=[G('2028-01-26','Lesen im Mittagsband','Zweimal gelesen','Lesepartner suchen',2,2)];
  c.gespraeche=[G('2028-01-05','Pünktlichkeit','Ziel erreicht','Neues Ziel: Wochenplan Deutsch',3,3)];
  a.graduierung.push({id:uid(),stufe:1,antrag:'2028-01-15',entscheidung:'beantragt',datum:'',bem:'Beobachtungsphase läuft'});
+ const N=(datum,fach,art,thema,note,bem)=>({id:uid(),datum,fach,art,thema,note,bem:bem||''});
+ a.noten=[N('2027-09-24','Mathematik','ka','Größen und Maßeinheiten','2'),N('2027-10-15','WAT','praes','Vogelhäuser','1-'),N('2027-11-12','Deutsch','ka','Bericht schreiben','2-'),N('2027-12-17','Geschichte','praes','Unser Ort','2+'),N('2027-12-03','Englisch','lek','Daily routines','3+'),N('2027-11-19','Mathematik','muend','Mitarbeit Okt./Nov.','2+')];
+ b.noten=[N('2027-10-15','WAT','praes','Vogelhäuser','2'),N('2027-11-12','Deutsch','ka','Bericht schreiben','','Verbalbeurteilung: Bericht mit Wortspeicher in der richtigen Reihenfolge verfasst.'),N('2027-12-03','Mathematik','lek','Rechnen mit Geld','3')];
+ c.noten=[N('2027-09-24','Mathematik','ka','Größen und Maßeinheiten','3-'),N('2027-10-15','WAT','praes','Vogelhäuser','2'),N('2027-11-12','Deutsch','ka','Bericht schreiben','3')];
+ const L=(datum,hj,text,asv)=>({id:uid(),datum,hj,text,asv,verf:'Frau Berger'});
+ a.leb=[L('2028-01-28','1. Halbjahr 2027/28','Mila hat sich schnell in die Lerngruppe eingefunden. Im Projekt Vogelhäuser hat sie die Bauplanung übernommen und ihre Ergebnisse sicher präsentiert. In Mathematik arbeitet sie den Wochenplan überwiegend vollständig ab.','Zuverlässig, hilfsbereit, hält Absprachen ein.')];
  d.schueler=[a,b,c];
+ // Anwesenheit: Schultage im Januar 2028
+ const muster={[a.id]:'aaaaaaavaaaaaaaaaaa',[b.id]:'aaeeaaaaauaaavaaaaa',[c.id]:'avaaaaaaaaaaeaaaava'};
+ let i=0;for(let t=pd('2028-01-10');t<=pd('2028-02-03');t.setDate(t.getDate()+1)){const wd=t.getDay();if(!wd||wd===6)continue;
+  const k=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');d.anwesenheit[k]={};
+  for(const s of d.schueler){const st=muster[s.id][i]||'a';d.anwesenheit[k][s.id]={s:st,min:st==='v'?10:0,pxl:wd===3&&i>=10,bem:st==='u'?'Keine Rückmeldung der Eltern':''}}i++}
  return d;
 }
 
@@ -249,16 +283,30 @@ function auswertung(s){
  const grad=aktStufe(s);
  return {best,cover:wt?wc/wt:0,coverN:Object.keys(best).filter(k=>db.matrix.some(m=>m.id===k)).length,fgs,hoursQ:sumSoll?sumIst/sumSoll:0,faecher,offen,letztes,grad,erwartet:schuljahrAnteil(s)};
 }
+function anwStat(s){
+ const r={tage:0,a:0,v:0,min:0,e:0,u:0,b:0,pxl:0,pxlFehl:0,schule:0,schuleFehl:0};
+ for(const [d,day] of Object.entries(db.anwesenheit)){const x=day[s.id];if(!x)continue;r.tage++;r[x.s]++;if(x.s==='v')r.min+=num(x.min);
+  if(x.s==='b')continue;const f=x.s==='e'||x.s==='u';if(x.pxl){r.pxl++;if(f)r.pxlFehl++}else{r.schule++;if(f)r.schuleFehl++}}
+ const basis=r.tage-r.b;r.quote=basis?(r.e+r.u)/basis:null;r.qS=r.schule?r.schuleFehl/r.schule:null;r.qP=r.pxl?r.pxlFehl/r.pxl:null;
+ return r;
+}
+function notenFach(s){
+ const f={};for(const n of s.noten){const v=noteVal(n.note);(f[n.fach]=f[n.fach]||{ka:[],so:[],n:0}).n++;if(v==null)continue;f[n.fach][n.art==='ka'?'ka':'so'].push(v)}
+ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,p=num(db.settings.anteilKA)/100;
+ return Object.entries(f).sort((a,b)=>a[0].localeCompare(b[0],'de')).map(([fach,x])=>{const ka=avg(x.ka),so=avg(x.so);
+  return {fach,ka,so,nka:x.ka.length,nso:x.so.length,n:x.n,ges:ka!=null&&so!=null?p*ka+(1-p)*so:ka??so}});
+}
+const qTxt=q=>q==null?'–':(Math.round(q*1000)/10).toString().replace('.',',')+' %';
 function aktStufe(s){let st=0;for(const g of s.graduierung)if(g.entscheidung==='erreicht')st=Math.max(st,num(g.stufe));return st}
 const absch=i=>{if(i<0)return'';let r='';for(const n of NIV.slice(0,i+1))if(db.settings.abschluss[n])r=db.settings.abschluss[n];return r};
 
 /* ---------- Routing / Rendering ---------- */
 let ui={view:'uebersicht',sid:null,tab:'eintraege'};
-function route(){const h=location.hash.slice(1);ui.view=['uebersicht','schueler','projekte','matrix','einstellungen','druck'].includes(h)?h:'uebersicht';if(ui.view!=='schueler'&&ui.view!=='druck')ui.sid=null;render()}
+function route(){const h=location.hash.slice(1);ui.view=['uebersicht','schueler','anwesenheit','projekte','matrix','einstellungen','druck'].includes(h)?h:'uebersicht';if(ui.view!=='schueler'&&ui.view!=='druck')ui.sid=null;render()}
 function go(v){if(location.hash==='#'+v)route();else location.hash=v}
 function render(){
  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+(ui.view==='druck'?'schueler':ui.view)));
- const v={uebersicht:vUebersicht,schueler:ui.sid?vSchueler:vListe,projekte:vProjekte,matrix:vMatrix,einstellungen:vEinst,druck:vDruck}[ui.view];
+ const v={uebersicht:vUebersicht,schueler:ui.sid?vSchueler:vListe,anwesenheit:vAnw,projekte:vProjekte,matrix:vMatrix,einstellungen:vEinst,druck:vDruck}[ui.view];
  $('#app').innerHTML=(db.demo&&ui.view!=='druck'?'<p class="note noprint">Beispieldaten mit erfundenen Personen. Unter „Einstellungen &amp; Daten“ lässt sich ein leeres Portfolio anlegen.</p>':'')+v();
 }
 const meter=(q,mark)=>`<div class="meter" role="img" aria-label="${pct(Math.min(q,1))}"><i style="width:${Math.min(100,q*100)}%"></i>${mark!=null?`<b style="left:${Math.min(100,mark*100)}%"></b>`:''}</div>`;
@@ -270,6 +318,7 @@ function vUebersicht(){
  const n=rows.length;
  const offen=rows.reduce((x,r)=>x+r.a.offen,0);
  const ohneGespr=rows.filter(r=>r.a.letztes===''||daysSince(r.a.letztes)>7).length;
+ const heute=Object.keys(db.anwesenheit[today()]||{}).filter(id=>S(id)).length;
  const zv=db.schueler.flatMap(s=>s.ziele),zvq=zv.filter(z=>z.status!=='offen');
  const erreicht=zvq.length?zvq.filter(z=>z.status==='erreicht').length/zvq.length:0;
  return `<h2>Stand der Bildungsportfolios</h2>
@@ -278,12 +327,14 @@ function vUebersicht(){
   <div class="kpi"><strong>${offen}</strong><span>Einträge noch nicht vollständig validiert</span></div>
   <div class="kpi"><strong class="${ohneGespr?'warn':''}">${ohneGespr}</strong><span>ohne dokumentiertes Beratungsgespräch in den letzten 7 Tagen</span></div>
   <div class="kpi"><strong>${zvq.length?pct(erreicht):'–'}</strong><span>der überprüften Zielvereinbarungen erreicht (Ziel: 75 %)</span></div>
+  <div class="kpi"><strong class="${heute<n?'warn':''}">${heute} / ${n}</strong><span>Anwesenheit heute erfasst</span></div>
  </div>
- ${n?`<table class="stack"><thead><tr><th>Name</th><th>Jg.</th><th>Mentor:in</th><th>Graduierung</th><th>Ebene 1: Matrix</th><th>Ebene 2: Stunden</th><th>Offen</th><th>Letzte Beratung</th></tr></thead><tbody>
+ ${n?`<table class="stack"><thead><tr><th>Name</th><th>Jg.</th><th>Mentor:in</th><th>Graduierung</th><th>Ebene 1: Matrix</th><th>Ebene 2: Stunden</th><th>Offen</th><th>Fehlquote</th><th>Letzte Beratung</th></tr></thead><tbody>
  ${rows.map(({s,a})=>{const ds=daysSince(a.letztes);return`<tr class="click" data-open="${s.id}"><td><strong>${nameOf(s)}</strong><br><span class="m">${esc(s.bildungsgang)}</span></td><td>${esc(s.jg)}</td><td>${esc(s.mentor)}</td><td>${STUFEN[a.grad].n}</td>
  <td>${pct(a.cover)}${meter(a.cover)}</td><td>${pct(a.hoursQ)}${meter(a.hoursQ,a.erwartet)}</td><td>${a.offen?`<span class="chip w">${a.offen}</span>`:'<span class="chip">0</span>'}</td>
+ <td>${(q=>q==null?'–':q>0.05?`<span class="warn">${qTxt(q)}</span>`:qTxt(q))(anwStat(s).quote)}</td>
  <td>${a.letztes?fd(a.letztes)+(ds>7?' <span class="warn">!</span>':''):'<span class="warn">keine</span>'}</td></tr>`}).join('')}</tbody></table>
- <p class="m">Ebene 1: gewichteter Anteil der abgedeckten Einträge der Kompetenz- und Themenmatrix. Ebene 2: geleistete Stunden je Fächergruppe gegenüber dem Kontingent Jg. 7–10; die rote Marke zeigt den zeitanteilig erwarteten Stand.</p>`
+ <p class="m">Ebene 1: gewichteter Anteil der abgedeckten Einträge der Kompetenz- und Themenmatrix. Ebene 2: geleistete Stunden je Fächergruppe gegenüber dem Kontingent Jg. 7–10; die rote Marke zeigt den zeitanteilig erwarteten Stand. Fehlquote: entschuldigte und unentschuldigte Fehltage an allen erfassten Tagen, rot ab 5 %.</p>`
  :'<div class="empty">Noch keine Schülerinnen und Schüler angelegt.</div>'}`;
 }
 
@@ -303,7 +354,7 @@ function liste(){
 function vSchueler(){
  const s=S(ui.sid);if(!s){ui.sid=null;return vListe()}
  const a=auswertung(s);
- const T=[['eintraege','Lernnachweise'],['ebenen','Drei Nachweisebenen'],['ziele','Zielvereinbarungen'],['beratung','Lernberatung'],['grad','Graduierung'],['konf','Klassenkonferenz']];
+ const T=[['eintraege','Lernnachweise'],['ebenen','Drei Nachweisebenen'],['ziele','Zielvereinbarungen'],['beratung','Lernberatung'],['grad','Graduierung'],['leistung','Leistungsbewertung'],['anw','Anwesenheit'],['konf','Klassenkonferenz']];
  return `<div class="row noprint"><button class="link" data-act="zurueck">← Alle Schüler:innen</button><span class="sp"></span>
  <button class="ghost" data-act="druck" data-k="voll">Druckfassung</button><button class="ghost" data-act="druck" data-k="wechsel">Zusammenfassung Schulwechsel</button><button class="ghost" data-act="editS">Stammdaten</button></div>
  <h2>${nameOf(s)}</h2>
@@ -315,7 +366,7 @@ function vSchueler(){
   <div class="kpi"><strong class="${a.offen?'warn':''}">${a.offen}</strong><span>Einträge offen zur Validierung</span></div>
  </div>
  <div class="tabs noprint" role="tablist">${T.map(([k,l])=>`<button role="tab" class="${ui.tab===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</div>
- ${({eintraege:tEintraege,ebenen:tEbenen,ziele:tZiele,beratung:tBeratung,grad:tGrad,konf:tKonf})[ui.tab](s,a)}`;
+ ${({eintraege:tEintraege,ebenen:tEbenen,ziele:tZiele,beratung:tBeratung,grad:tGrad,leistung:tLeistung,anw:tAnw,konf:tKonf})[ui.tab](s,a)}`;
 }
 function itemsTxt(e){return (e.items||[]).map(it=>{const m=db.matrix.find(x=>x.id===it.m);return m?`${esc(m.fach)}: ${esc(m.titel)}${it.n?` <span class="chip">${esc(it.n)}</span>`:''}`:''}).filter(Boolean)}
 function stdTxt(e){return Object.entries(e.stunden||{}).filter(([,v])=>num(v)).map(([k,v])=>`${esc(fgName(k))} ${num(v)} h`).join(' · ')}
@@ -372,6 +423,66 @@ function tGrad(s,a){
  ${s.graduierung.map(g=>`<tr><td>${STUFEN[g.stufe]?.n}</td><td>${fd(g.antrag)}</td><td>${esc(g.entscheidung)}</td><td>${fd(g.datum)}</td><td>${esc(g.bem)}</td><td><button class="link" data-act="editGr" data-id="${g.id}">Bearbeiten</button></td></tr>`).join('')}</tbody></table>
  ${halb&&today()<halb&&!a.grad?`<p class="m">Ein erster Aufstieg ist frühestens nach einem Schulhalbjahr möglich (ungefähr ab ${fd(halb)}).</p>`:''}`;
 }
+function tLeistung(s){
+ const nf=notenFach(s),l=[...s.noten].sort((a,b)=>b.datum.localeCompare(a.datum)),le=[...s.leb].sort((a,b)=>b.datum.localeCompare(a.datum));
+ const ge=f=>{const k={Deutsch:'Deutsch',Mathematik:'Mathematik',Englisch:'Englisch',Biologie:'Naturwissenschaften',Chemie:'Naturwissenschaften',Physik:'Naturwissenschaften'}[f];return k&&s.diff?.[k]||''};
+ return `<div class="row"><p class="m sp">Noten und Zeugnisse wie im Regelunterricht (§§ 13, 14 Sek I-V); Portfolio, Projektpräsentation und Lernentwicklungsbericht ergänzen die schriftlichen Leistungsnachweise.</p><button class="ghost" data-act="neuL">Lernentwicklungsbericht</button><button data-act="neuN">Leistung eintragen</button></div>
+ <h3>Übersicht nach Fächern</h3>
+ ${nf.length?`<table class="stack"><thead><tr><th>Fach</th><th>Klassenarbeiten</th><th>Übrige Leistungen</th><th>Rechnerisch</th><th>Niveau</th></tr></thead><tbody>
+ ${nf.map(x=>`<tr><td><strong>${esc(x.fach)}</strong></td><td>${dez(x.ka)} <span class="m">(${x.nka})</span></td><td>${dez(x.so)} <span class="m">(${x.nso})</span></td><td><strong>${dez(x.ges)}</strong></td><td>${esc(ge(x.fach))||'–'}</td></tr>`).join('')}</tbody></table>
+ <p class="m">Rechnerischer Wert: Klassenarbeiten ${esc(db.settings.anteilKA)} %, übrige Leistungen ${100-num(db.settings.anteilKA)} % (einstellbar). Er ist ein Vorschlag, die Note setzt die Fachlehrkraft fest. Verbalbeurteilungen ohne Note zählen nicht in den Durchschnitt.</p>`:'<div class="empty">Noch keine Leistungen eingetragen.</div>'}
+ ${l.length?`<h3>Alle Leistungen</h3><table class="stack"><thead><tr><th>Datum</th><th>Fach</th><th>Art</th><th>Thema</th><th>Note</th><th>Bemerkung</th><th></th></tr></thead><tbody>
+ ${l.map(n=>`<tr><td>${fd(n.datum)}</td><td>${esc(n.fach)}</td><td>${esc(NART[n.art]||n.art)}</td><td>${esc(n.thema)}</td><td><strong>${esc(n.note)||'–'}</strong></td><td>${esc(n.bem)}</td><td><button class="link" data-act="editN" data-id="${n.id}">Bearbeiten</button></td></tr>`).join('')}</tbody></table>`:''}
+ <h3>Lernentwicklungsberichte</h3>
+ ${le.length?le.map(x=>`<div class="card"><div class="row"><h4 class="sp">${esc(x.hj)}</h4><span class="m">${fd(x.datum)} · ${esc(x.verf)}</span><button class="link" data-act="editL" data-id="${x.id}">Bearbeiten</button></div><p style="margin:6px 0">${esc(x.text)}</p>${x.asv?`<p class="m" style="margin:0"><strong>Arbeits- und Sozialverhalten:</strong> ${esc(x.asv)}</p>`:''}</div>`).join(''):'<div class="empty">Lernentwicklungsberichte werden halbjährlich geschrieben.</div>'}`;
+}
+function calHtml(s){
+ const ds=Object.keys(db.anwesenheit).filter(d=>db.anwesenheit[d][s.id]).sort();
+ const mon={};for(const d of ds)(mon[d.slice(0,7)]=mon[d.slice(0,7)]||[]).push(d);
+ return Object.entries(mon).reverse().map(([m,l])=>`<h4 style="margin:10px 0 0">${pd(m+'-01').toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h4><div class="cal">${l.map(d=>{const x=db.anwesenheit[d][s.id];return`<span class="st-${x.s}" title="${fd(d)}: ${AST[x.s]}${x.pxl?', Praxislernen':''}${x.bem?' – '+esc(x.bem):''}">${pd(d).getDate()}.<b>${AKZ[x.s]}${x.pxl?'·P':''}</b></span>`}).join('')}</div>`).join('');
+}
+function tAnw(s){
+ const r=anwStat(s);
+ if(!r.tage)return '<div class="empty">Noch keine Anwesenheit erfasst. Die tägliche Erfassung findet sich im Menü unter „Anwesenheit“.</div>';
+ const fehl=Object.entries(db.anwesenheit).filter(([,d])=>d[s.id]&&d[s.id].s!=='a').sort((a,b)=>b[0].localeCompare(a[0]));
+ return `<div class="kpis">
+  <div class="kpi"><strong>${r.tage}</strong><span>Schultage erfasst</span></div>
+  <div class="kpi"><strong>${r.e}</strong><span>Tage entschuldigt gefehlt</span></div>
+  <div class="kpi"><strong class="${r.u?'warn':''}">${r.u}</strong><span>Tage unentschuldigt gefehlt</span></div>
+  <div class="kpi"><strong>${r.v}</strong><span>Verspätungen (${r.min} Minuten)</span></div>
+  <div class="kpi"><strong class="${r.quote>0.05?'warn':''}">${qTxt(r.quote)}</strong><span>Fehlquote · Schule ${qTxt(r.qS)} · Praxislernen ${qTxt(r.qP)}</span></div>
+ </div>
+ <p class="m">A anwesend · V verspätet · E entschuldigt · U unentschuldigt · B beurlaubt · P Praxislernen</p>
+ ${calHtml(s)}
+ ${fehl.length?`<h3>Fehlzeiten und Verspätungen</h3><table class="stack"><thead><tr><th>Datum</th><th>Status</th><th>Lernort</th><th>Bemerkung</th></tr></thead><tbody>${fehl.map(([d,x])=>`<tr><td>${WT[pd(d).getDay()].slice(0,2)}, ${fd(d)}</td><td>${AST[x[s.id].s]}${x[s.id].s==='v'?' ('+num(x[s.id].min)+' min)':''}</td><td>${x[s.id].pxl?'Praxislernen':'Schule'}</td><td>${esc(x[s.id].bem)}</td></tr>`).join('')}</tbody></table>`:''}`;
+}
+function vAnw(){
+ const d=ui.adate||today(),day=db.anwesenheit[d]||{};
+ const mentoren=[...new Set(db.schueler.map(s=>s.mentor).filter(Boolean))].sort();
+ const l=db.schueler.filter(s=>!ui.am||s.mentor===ui.am).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+ const wd=pd(d).getDay(),cnt={};for(const s of l){const x=day[s.id];const k=x?x.s:'offen';cnt[k]=(cnt[k]||0)+1}
+ const letzte=Object.keys(db.anwesenheit).filter(k=>Object.keys(db.anwesenheit[k]).length).sort().pop();
+ return `<h2>Anwesenheit</h2>
+ <div class="row" style="align-items:flex-end">
+  <button class="ghost" data-act="tagZur" aria-label="Vorheriger Schultag">←</button>
+  <label style="margin:0">Datum<input type="date" id="adate" value="${d}"></label>
+  <button class="ghost" data-act="tagVor" aria-label="Nächster Schultag">→</button>
+  <button class="link" data-act="tagHeute">Heute</button>
+  ${letzte&&letzte!==d?`<button class="link" data-act="tagLetzt">Zuletzt erfasst: ${fd(letzte)}</button>`:''}
+  <span class="sp"></span>
+  ${mentoren.length>1?`<label style="margin:0;max-width:240px">Lerngruppe<select id="amentor"><option value="">Alle</option>${mentoren.map(m=>`<option ${ui.am===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>`:''}
+ </div>
+ <p><strong>${WT[wd]}, ${fd(d)}</strong>${!wd||wd===6?' <span class="warn">Wochenende</span>':''} · ${Object.entries(AST).map(([k,v])=>cnt[k]?`${cnt[k]} ${v}`:'').filter(Boolean).join(' · ')||'noch nichts erfasst'}${cnt.offen?` · <span class="warn">${cnt.offen} offen</span>`:''}</p>
+ <div class="row"><button data-act="alleDa" ${cnt.offen?'':'disabled'}>Alle übrigen anwesend</button><span class="m">Praxislernen ankreuzen, wenn der Tag an einem außerschulischen Lernort stattfindet.</span></div>
+ ${l.length?`<table class="stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Status</th><th>Praxislernen</th><th>Bemerkung</th></tr></thead><tbody>
+ ${l.map(s=>{const x=day[s.id]||{};return`<tr><td><strong>${nameOf(s)}</strong><br><span class="m">Jg. ${esc(s.jg)}</span></td>
+ <td><div class="seg" role="group" aria-label="Status">${Object.entries(AST).map(([k,v])=>`<button type="button" class="${k}" aria-pressed="${x.s===k}" data-att="${s.id}" data-st="${k}">${v}</button>`).join('')}</div>
+ ${x.s==='v'?`<label style="margin:6px 0 0;max-width:180px">Minuten zu spät<input type="number" min="0" data-min="${s.id}" value="${num(x.min)||''}"></label>`:''}</td>
+ <td><label class="ck" style="margin:0"><input type="checkbox" data-pxl="${s.id}" ${x.pxl?'checked':''} ${x.s?'':'disabled'}>PXL</label></td>
+ <td><input data-abem="${s.id}" value="${esc(x.bem)}" ${x.s?'':'disabled'} aria-label="Bemerkung" placeholder="z. B. Attest liegt vor"></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Keine Schülerinnen und Schüler.</div>'}`;
+}
+function schultag(d,dir){let t=d;do{t=addDays(t,dir)}while([0,6].includes(pd(t).getDay()));return t}
+function setAnw(sid,patch){change(null,()=>{const d=ui.adate||today();const day=db.anwesenheit[d]=db.anwesenheit[d]||{};day[sid]=Object.assign({s:'a',min:0,pxl:false,bem:''},day[sid],patch)})}
 function tKonf(s){
  return `<div class="row"><p class="m sp">Am Ende jeder Jahrgangsstufe stellt die Klassenkonferenz Vollständigkeit und Plausibilität des Portfolios formell fest.</p><button data-act="neuK">Feststellung eintragen</button></div>
  ${s.konferenzen.length?`<table class="stack"><thead><tr><th>Jg.</th><th>Datum</th><th>Vollständig</th><th>Plausibel</th><th>Bemerkung</th><th></th></tr></thead><tbody>${s.konferenzen.map(k=>`<tr><td>${esc(k.jg)}</td><td>${fd(k.datum)}</td><td>${k.voll?'ja':'<span class="warn">nein</span>'}</td><td>${k.plaus?'ja':'<span class="warn">nein</span>'}</td><td>${esc(k.bem)}</td><td><button class="link" data-act="editK" data-id="${k.id}">Bearbeiten</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Noch keine Feststellung.</div>'}
@@ -407,7 +518,9 @@ function vEinst(){
  <div class="lv"><h4>Schule</h4>
   <label>Schule<input data-set="schule" value="${esc(st.schule)}"></label>
   <label>Schuljahr<input data-set="schuljahr" value="${esc(st.schuljahr)}"></label>
-  <label>Unterrichtswochen je Schuljahr<input type="number" data-set="wochen" value="${esc(st.wochen)}"></label></div>
+  <label>Unterrichtswochen je Schuljahr<input type="number" data-set="wochen" value="${esc(st.wochen)}"></label>
+  <label>Anteil der Klassenarbeiten am rechnerischen Fachwert (%)<input type="number" min="0" max="100" data-set="anteilKA" value="${esc(st.anteilKA)}"></label>
+  <p class="m">Vorbelegung 50 %, bitte mit dem Leistungsbewertungskonzept (Anlage 3) abgleichen.</p></div>
  <div class="lv"><h4>Niveaustufen und Abschlussbezug</h4>
   <p class="m">Ab welcher Niveaustufe ein Abschlussniveau erreicht ist. Vorbelegung, bitte mit dem Rahmenlehrplan Teil C und Anlage 5 abgleichen.</p>
   <div class="grid">${NIV.slice(3).map(n=>`<label>Stufe ${n}<select data-abs="${n}">${['','BBR','EBR','FOR','FOR-Q'].map(o=>`<option ${st.abschluss[n]===o?'selected':''}>${o}</option>`).join('')}</select></label>`).join('')}</div></div>
@@ -451,7 +564,11 @@ function vDruck(){
  <p><strong>Ebene 1:</strong> ${a.coverN} von ${db.matrix.length} Einträgen der Kompetenz- und Themenmatrix erworben (gewichtet ${pct(a.cover)}).</p>
  <table><thead><tr><th>Fächergruppe</th><th>Ist</th><th>Soll</th></tr></thead><tbody>${a.fgs.map(f=>`<tr><td>${esc(f.name)}</td><td>${Math.round(f.ist)}</td><td>${f.soll||'?'}</td></tr>`).join('')}</tbody></table>
  <p><strong>Ebene 3, Niveaustufen:</strong> ${Object.entries(a.faecher).map(([f,i])=>esc(f)+' '+NIV[i]).join(' · ')||'–'}</p>
- <h3>Teil G · Graduierung und Feststellungen</h3>
+ <h3>Teil G · Leistungsbewertung und Anwesenheit</h3>
+ ${(nf=>nf.length?`<table><thead><tr><th>Fach</th><th>Klassenarbeiten</th><th>Übrige</th><th>Rechnerisch</th></tr></thead><tbody>${nf.map(x=>`<tr><td>${esc(x.fach)}</td><td>${dez(x.ka)}</td><td>${dez(x.so)}</td><td>${dez(x.ges)}</td></tr>`).join('')}</tbody></table>`:'<p class="m">Keine Leistungen eingetragen.</p>')(notenFach(s))}
+ ${s.leb.map(x=>`<p><strong>Lernentwicklungsbericht ${esc(x.hj)}:</strong> ${esc(x.text)}${x.asv?' <em>Arbeits- und Sozialverhalten:</em> '+esc(x.asv):''}</p>`).join('')}
+ ${(r=>r.tage?`<p><strong>Anwesenheit:</strong> ${r.tage} Schultage erfasst, ${r.e} Tage entschuldigt und ${r.u} Tage unentschuldigt gefehlt, ${r.v} Verspätungen; Fehlquote ${qTxt(r.quote)}.</p>`:'')(anwStat(s))}
+ <h3>Teil H · Graduierung und Feststellungen</h3>
  <p>Graduierungsstufe: <strong>${STUFEN[a.grad].n}</strong> (${STUFEN[a.grad].t}).</p>
  ${s.konferenzen.map(k=>`<p>Klassenkonferenz Jg. ${esc(k.jg)} am ${fd(k.datum)}: Vollständigkeit ${k.voll?'festgestellt':'nicht festgestellt'}, Plausibilität ${k.plaus?'festgestellt':'nicht festgestellt'}. ${esc(k.bem)}</p>`).join('')}
  <p style="margin-top:40px">Ort, Datum ____________________ &nbsp; Mentor:in ____________________ &nbsp; Schulleitung ____________________</p></div>`;
@@ -494,7 +611,7 @@ function sForm(s){
  ],{...s,jg:String(s.jg),d_D:s.diff?.Deutsch,d_M:s.diff?.Mathematik,d_En:s.diff?.Englisch,d_NW:s.diff?.Naturwissenschaften},o=>{
   const diff={Deutsch:o.d_D,Mathematik:o.d_M,Englisch:o.d_En,Naturwissenschaften:o.d_NW};
   ['d_D','d_M','d_En','d_NW'].forEach(k=>delete o[k]);o.jg=num(o.jg);
-  change(n?'Schüler:in angelegt':'Gespeichert',()=>{if(n){const x={id:uid(),...o,diff,eintraege:[],ziele:[],gespraeche:[],konferenzen:[],notizen:'',graduierung:[{id:uid(),stufe:0,antrag:o.eintritt,entscheidung:'erreicht',datum:o.eintritt,bem:'Start'}]};db.schueler.push(x);ui.sid=x.id;ui.tab='eintraege'}else Object.assign(s,o,{diff})})
+  change(n?'Schüler:in angelegt':'Gespeichert',()=>{if(n){const x={id:uid(),...o,diff,eintraege:[],ziele:[],gespraeche:[],konferenzen:[],notizen:'',noten:[],leb:[],graduierung:[{id:uid(),stufe:0,antrag:o.eintritt,entscheidung:'erreicht',datum:o.eintritt,bem:'Start'}]};db.schueler.push(x);ui.sid=x.id;ui.tab='eintraege'}else Object.assign(s,o,{diff})})
  },n?null:{html:'',del:()=>ask(`Das gesamte Portfolio von ${s.vorname} ${s.name} wird gelöscht.`,()=>change('Gelöscht',()=>{db.schueler=db.schueler.filter(x=>x!==s);ui.sid=null}))});
  if(!n)return;
 }
@@ -591,6 +708,20 @@ function kForm(s,k){
   o=>change('Gespeichert',()=>{if(n)s.konferenzen.push({id:uid(),...o});else Object.assign(k,o)}),n?null:{html:'',del:()=>ask('Die Feststellung wird gelöscht.',()=>change('Gelöscht',()=>s.konferenzen=s.konferenzen.filter(x=>x!==k)))});
 }
 
+function nForm(s,n){
+ const neu=!n;n=n||{datum:today(),fach:'',art:'ka',thema:'',note:'',bem:''};
+ const fl=[...new Set([...FAECHER,...db.matrix.map(m=>m.fach)])];
+ form(neu?'Leistung eintragen':'Leistung bearbeiten',[{k:'datum',l:'Datum',t:'date'},{k:'fach',l:'Fach',req:1},{k:'art',l:'Art',t:'select',o:Object.entries(NART)},{k:'thema',l:'Thema'},{k:'note',l:'Note',t:'select',o:[['','keine Note (Verbalbeurteilung)'],...NOTEN]},{k:'bem',l:'Bemerkung, Verbalbeurteilung',t:'area'}],n,
+  o=>change('Gespeichert',()=>{if(neu)s.noten.push({id:uid(),...o});else Object.assign(n,o)}),
+  {html:`<datalist id="fl">${fl.map(f=>`<option value="${esc(f)}">`).join('')}</datalist>`,init:()=>$('#f_fach').setAttribute('list','fl'),del:neu?null:()=>ask('Die Leistung wird gelöscht.',()=>change('Gelöscht',()=>s.noten=s.noten.filter(x=>x!==n)))});
+}
+function lForm(s,x){
+ const neu=!x;const t=pd(today()),y=t.getMonth()>=7?t.getFullYear():t.getFullYear()-1;
+ x=x||{datum:today(),hj:(t.getMonth()>=7||t.getMonth()===0?'1.':'2.')+' Halbjahr '+y+'/'+String(y+1).slice(2),text:'',asv:'',verf:s.mentor||''};
+ form(neu?'Lernentwicklungsbericht':'Lernentwicklungsbericht bearbeiten',[{k:'hj',l:'Halbjahr'},{k:'datum',l:'Datum',t:'date'},{k:'verf',l:'Verfasst von'},{k:'text',l:'Lernentwicklung',t:'area',req:1},{k:'asv',l:'Arbeits- und Sozialverhalten',t:'area'}],x,
+  o=>change('Gespeichert',()=>{if(neu)s.leb.push({id:uid(),...o});else Object.assign(x,o)}),neu?null:{html:'',del:()=>ask('Der Bericht wird gelöscht.',()=>change('Gelöscht',()=>s.leb=s.leb.filter(y=>y!==x)))});
+}
+
 /* ---------- Export / Import ---------- */
 function dateiname(){return 'bildungsportfolio-sicherung-'+today()+'.json'}
 function exportFile(){
@@ -599,13 +730,14 @@ function exportFile(){
 }
 async function exportCopy(){try{await navigator.clipboard.writeText(JSON.stringify(db));toast('Sicherung in die Zwischenablage kopiert')}catch(e){toast('Kopieren nicht möglich')}}
 function importFile(file){
- const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.schueler)||!d.settings)throw 0;change('Sicherung geladen',()=>{db=d;ui.sid=null})}catch(e){toast('Die Datei ist keine gültige Sicherung.')}};r.readAsText(file);
+ const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.schueler)||!d.settings)throw 0;change('Sicherung geladen',()=>{db=norm(d);ui.sid=null})}catch(e){toast('Die Datei ist keine gültige Sicherung.')}};r.readAsText(file);
 }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click',ev=>{
  const tr=ev.target.closest('[data-open]');if(tr){ui.sid=tr.dataset.open;ui.tab='eintraege';ui.filter='';if(ui.view!=='schueler')go('schueler');else render();scrollTo(0,0);return}
  const tb=ev.target.closest('[data-tab]');if(tb){ui.tab=tb.dataset.tab;render();return}
+ const at=ev.target.closest('[data-att]');if(at){setAnw(at.dataset.att,{s:at.dataset.st});return}
  const b=ev.target.closest('[data-act]');if(!b)return;
  const s=S(ui.sid),id=b.dataset.id,act=b.dataset.act;
  const fe=(arr)=>arr.find(x=>x.id===id);
@@ -614,12 +746,16 @@ document.addEventListener('click',ev=>{
   neuE:()=>eForm(s),editE:()=>eForm(s,fe(s.eintraege)),delE:()=>ask('Dieser Lernnachweis wird gelöscht.',()=>change('Gelöscht',()=>s.eintraege=s.eintraege.filter(x=>x.id!==id))),
   neuZ:()=>zForm(s),editZ:()=>zForm(s,fe(s.ziele)),neuG:()=>gForm(s),editG:()=>gForm(s,fe(s.gespraeche)),
   neuGr:()=>grForm(s),editGr:()=>grForm(s,fe(s.graduierung)),neuK:()=>kForm(s),editK:()=>kForm(s,fe(s.konferenzen)),
+  neuN:()=>nForm(s),editN:()=>nForm(s,fe(s.noten)),neuL:()=>lForm(s),editL:()=>lForm(s,fe(s.leb)),
+  tagZur:()=>{ui.adate=schultag(ui.adate||today(),-1);render()},tagVor:()=>{ui.adate=schultag(ui.adate||today(),1);render()},
+  tagHeute:()=>{ui.adate=today();render()},tagLetzt:()=>{ui.adate=Object.keys(db.anwesenheit).filter(k=>Object.keys(db.anwesenheit[k]).length).sort().pop();render()},
+  alleDa:()=>change('Alle übrigen als anwesend erfasst',()=>{const d=ui.adate||today();const day=db.anwesenheit[d]=db.anwesenheit[d]||{};for(const x of db.schueler)if((!ui.am||x.mentor===ui.am)&&!day[x.id])day[x.id]={s:'a',min:0,pxl:false,bem:''}}),
   neuP:()=>pForm(),editP:()=>pForm(fe(db.projekte)),sammel:()=>sammelForm(fe(db.projekte)),
   delP:()=>ask('Das Projekt wird gelöscht. Bereits eingetragene Lernnachweise bleiben erhalten.',()=>change('Gelöscht',()=>db.projekte=db.projekte.filter(x=>x.id!==id))),
   neuM:()=>mForm(),editM:()=>mForm(fe(db.matrix)),csv:csvForm,
   druck:()=>{ui.druck=b.dataset.k;go('druck')},back2:()=>go('schueler'),print:()=>{try{window.print()}catch(e){toast('Bitte über das Browsermenü drucken.')}},
   export:exportFile,exportCopy:exportCopy,
-  leer:()=>ask('Alle Daten in diesem Browser werden durch ein leeres Portfolio ersetzt. Vorher eine Sicherung herunterladen.',()=>change('Leeres Portfolio angelegt',()=>{db=defaults();ui.sid=null})),
+  leer:()=>ask('Alle Daten in diesem Browser werden durch ein leeres Portfolio ersetzt. Vorher eine Sicherung herunterladen.',()=>change('Leeres Portfolio angelegt',()=>{db=norm(defaults());ui.sid=null})),
   demo:()=>ask('Alle Daten in diesem Browser werden durch die Beispieldaten ersetzt.',()=>change('Beispieldaten geladen',()=>{db=demo();ui.sid=null}))
  })[act]?.();
 });
@@ -632,6 +768,11 @@ document.addEventListener('input',ev=>{
 document.addEventListener('change',ev=>{
  const t=ev.target,st=db.settings;
  if(t.id==='filter'){ui.filter=t.value;render();return}
+ if(t.id==='adate'){if(t.value){ui.adate=t.value;render()}return}
+ if(t.id==='amentor'){ui.am=t.value;render();return}
+ if(t.dataset.pxl){setAnw(t.dataset.pxl,{pxl:t.checked});return}
+ if(t.dataset.min){setAnw(t.dataset.min,{min:num(t.value)});return}
+ if(t.dataset.abem){setAnw(t.dataset.abem,{bem:t.value.trim()});return}
  if(t.id==='imp'&&t.files[0]){importFile(t.files[0]);return}
  if(t.dataset.set){change('Gespeichert',()=>{st[t.dataset.set]=t.type==='number'?num(t.value):t.value});return}
  if(t.dataset.abs){change('Gespeichert',()=>st.abschluss[t.dataset.abs]=t.value);return}
